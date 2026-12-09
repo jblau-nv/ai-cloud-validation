@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import re
 from abc import abstractmethod
-from collections import Counter, defaultdict
+from collections import Counter
 from contextlib import closing
 from itertools import groupby
 from typing import TYPE_CHECKING, ClassVar
@@ -79,14 +79,14 @@ def _cpu_snapshot(stdout: str) -> tuple[set[int], dict[int, list[str]], bool]:
     if not online:
         pytest.skip("Online CPU list unavailable")
 
-    rows: dict[int, list[str]] = defaultdict(list)
+    rows: dict[int, list[str]] = {}
     malformed = False
     for line in body.splitlines():
         cpu, sep, value = line.partition("\t")
         if not sep or not cpu.isascii() or not cpu.isdecimal():
             malformed = True
         elif int(cpu) in online:
-            rows[int(cpu)].append(value)
+            rows.setdefault(int(cpu), []).append(value)
     return online, rows, malformed
 
 
@@ -161,8 +161,8 @@ class BmCpuIdleStateCheck(_BareMetalHostAdvisory):
 
         online, rows, malformed = _cpu_snapshot(_probe(ssh, _IDLE_STATES, self.timeout))
         incomplete = online - rows.keys()
-        disabled: dict[str, set[int]] = defaultdict(set)
-        missing: dict[str, set[int]] = defaultdict(set)
+        disabled: dict[str, set[int]] = {}
+        missing: dict[str, set[int]] = {}
         flags_read = 0
         for cpu, values in rows.items():
             names: set[str] = set()
@@ -182,12 +182,12 @@ class BmCpuIdleStateCheck(_BareMetalHostAdvisory):
                 if flag in {"0", "1"}:
                     flags_read += 1
                     if flag == "1":
-                        disabled[name or state].add(cpu)
+                        disabled.setdefault(name or state, set()).add(cpu)
                 else:
                     incomplete.add(cpu)
             if inventory_readable:
                 for name in set(expected) - names:
-                    missing[name].add(cpu)
+                    missing.setdefault(name, set()).add(cpu)
 
         if not flags_read and not missing:
             pytest.skip("CPU idle-state flags unavailable")
