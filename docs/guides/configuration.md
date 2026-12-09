@@ -399,20 +399,26 @@ Look for `BmCpuGovernorCheck`, `BmCpuIdleStateCheck`, and `BmPageSizeCheck`. The
 checks only read host settings. A check skips if it cannot connect to the host or
 collect enough data to report a finding.
 
-The idle-state check verifies all states Linux exposes on every online logical CPU.
-To also check for missing states on a known platform, set `expected_idle_states`
-in the provider config. Use the exact names from
-`/sys/devices/system/cpu/cpu*/cpuidle/state*/name` for that platform. This example
-expects Linux to expose `C1` and `C6` on every online CPU.
+The idle-state check reports disabled states among those Linux exposes on each online
+logical CPU. The shared suite has no required state names. The inventory depends on
+the host CPU, firmware settings, Linux idle driver, and kernel boot options. Use the
+same check on Hopper and Blackwell GPU servers and on Grace Blackwell systems, with
+an inventory specific to each host configuration.
 
-```yaml
-tests:
-  validations:
-    cpu_readiness:
-      checks:
-        BmCpuIdleStateCheck:
-          expected_idle_states: ["C1", "C6"]
+To inspect the inventory on a representative host, run:
+
+```bash
+cat /sys/devices/system/cpu/online
+cat /sys/devices/system/cpu/cpuidle/current_driver
+awk 'FNR == 1 { print FILENAME, $0 }' /sys/devices/system/cpu/cpu*/cpuidle/state*/name
 ```
+
+If a provider has a verified baseline, set `expected_idle_states` under
+`tests.validations.cpu_readiness.checks.BmCpuIdleStateCheck` in the provider config.
+Use the exact Linux names that should appear on every online logical CPU covered by
+that config. Omit the setting when the config spans hosts with different inventories.
+See the [Linux CPU idle documentation](https://docs.kernel.org/admin-guide/pm/cpuidle.html)
+and the [NVIDIA Grace tuning guide](https://docs.nvidia.com/dccpu/grace-perf-tuning-guide/power-thermals.html).
 
 ## Template Variables
 
