@@ -380,6 +380,28 @@ tests:
 
 The import path is relative to the importing file. The imported config provides the base step list, phases, and validations. Nested dictionaries (like `tests.settings`) are deep-merged, but list fields (like `commands.<platform>.steps`) are **replaced as a whole** - if you set `steps:` in the provider config, include the full desired list. See the [AWS reference implementation](../references/aws.md) for working examples.
 
+### Bare-metal CPU readiness
+
+The bare-metal suite uses the host from `describe_instance` to check CPU governors,
+CPU idle states, and Linux base page size. Findings appear in the normal CLI summary
+and local JUnit output without failing the run. The page-size check expects 4 KiB
+on x86-64 and recommends 64 KiB on Grace Blackwell GB200 and GB300.
+
+The idle-state check verifies all states Linux exposes on every online logical CPU.
+To also check for missing states on a known platform, set `expected_idle_states`
+in the provider config. Use the exact names from
+`/sys/devices/system/cpu/cpu*/cpuidle/state*/name` for that platform. This example
+expects Linux to expose `C1` and `C6` on every online CPU.
+
+```yaml
+tests:
+  validations:
+    cpu_readiness:
+      checks:
+        BmCpuIdleStateCheck:
+          expected_idle_states: ["C1", "C6"]
+```
+
 ## Template Variables
 
 ### Referencing Step Outputs

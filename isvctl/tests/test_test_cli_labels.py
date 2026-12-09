@@ -16,10 +16,14 @@
 """Tests for isvctl test CLI label filtering."""
 
 import json
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any, ClassVar
+from unittest.mock import Mock
 
 import pytest
+from isvtest.core.ssh import LocalExecutor
+from isvtest.validations import bm_cpu_readiness, host
 from typer.testing import CliRunner
 
 import isvctl.cli.test as test_cli
@@ -734,6 +738,93 @@ def test_summary_shows_why_a_successful_step_skipped(monkeypatch: pytest.MonkeyP
 
     assert result.exit_code == 0, result.output
     assert "[teardown] SKIPPED: Kept i-123" in ANSI_ESCAPE.sub("", result.output)
+
+
+@pytest.mark.parametrize("gpu_failure", [False, True])
+def test_bare_metal_advisories_in_cli_and_junit(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, gpu_failure: bool
+) -> None:
+    """Keep CPU advisories visible and preserve the outcome of the standard GPU check."""
+    suite = Path(__file__).resolve().parents[1] / "configs/suites/bare_metal.yaml"
+    config = tmp_path / "bare-metal.yaml"
+    config.write_text(
+        f"""\
+import:
+  - {suite}
+commands:
+  bare_metal:
+    phases: [test]
+    steps:
+      - name: describe_instance
+        phase: test
+        command: echo
+        args: ['{{"success": true, "platform": "bare_metal", "public_ip": "test-host", "key_path": "test-key"}}']
+tests:
+  settings:
+    instance_type: "test-instance"
+  validations:
+    instance_info:
+      checks:
+        BmHostStateRecognizedCheck:
+          expected_id: "test-instance"
+""",
+        encoding="utf-8",
+    )
+
+    def probe(_session: LocalExecutor, command: str, timeout: int = 120) -> tuple[int, str, str]:
+        """Return simulated Linux settings and GPU output."""
+        outputs = {
+            bm_cpu_readiness._GOVERNORS: "0-1\n0\tperformance\n1\tpowersave\n",
+            bm_cpu_readiness._IDLE_STATES: "0-1\n0\tstate0\tC1\t0\n1\tstate0\tC1\t1\n",
+            "getconf PAGE_SIZE": "4096",
+            "uname -m": "aarch64",
+            "nvidia-smi --query-gpu=name --format=csv,noheader": "NVIDIA GB300",
+            "nvidia-smi --query-gpu=name --format=csv,noheader | wc -l": "8",
+            "nvidia-smi --query-gpu=driver_version --format=csv,noheader | head -1": "580.95.05",
+            "nvidia-smi --query-gpu=memory.total --format=csv,noheader | head -1": "279 GiB",
+            "nvidia-smi": "CUDA Version: 13.0",
+        }
+        if gpu_failure and command == "nvidia-smi":
+            return 1, "", "GPU driver unavailable"
+        return 0, outputs[command], ""
+
+    open_session = Mock(side_effect=lambda *args, **kwargs: LocalExecutor())
+    monkeypatch.setattr(bm_cpu_readiness, "open_host_session", open_session)
+    monkeypatch.setattr(bm_cpu_readiness, "run_ssh_command", probe)
+    monkeypatch.setattr(host, "get_ssh_client", Mock(return_value=LocalExecutor()))
+    monkeypatch.setattr(host, "run_ssh_command", probe)
+    monkeypatch.chdir(tmp_path)
+    junit = tmp_path / "advisories.xml"
+    result = runner.invoke(
+        test_cli.app,
+        [
+            "run",
+            "-f",
+            str(config),
+            "--no-upload",
+            "--no-user-config",
+            "--junitxml",
+            str(junit),
+            "--",
+            "-k",
+            "BmCpuGovernorCheck or BmCpuIdleStateCheck or BmPageSizeCheck or BmGpusPresentCheck",
+        ],
+    )
+
+    assert result.exit_code == int(gpu_failure), result.output
+    assert open_session.call_count == 3
+    assert open_session.call_args.args[0]["ssh_host"] == "test-host"
+    assert open_session.call_args.args[0]["ssh_key_path"] == "test-key"
+    cases = {case.attrib["name"]: case for case in ET.parse(junit).iter("testcase")}
+    for name, message in {
+        "BmCpuGovernorCheck": "WARNING: Review the CPU power policy",
+        "BmCpuIdleStateCheck": "WARNING: CPU idle state C1 is disabled on CPUs 1",
+        "BmPageSizeCheck": "WARNING: Linux base page size on GB300: 4096 bytes. Expected 65536 bytes.",
+    }.items():
+        assert message in result.output
+        assert message in cases[name].findtext("system-out", "")
+        assert cases[name].find("failure") is None
+    assert (cases["BmGpusPresentCheck"].find("failure") is not None) is gpu_failure
 
 
 class _DeselectedResultsOrchestrator(_FakeOrchestrator):

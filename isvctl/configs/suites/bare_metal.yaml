@@ -282,6 +282,19 @@ tests:
           compose:
             - CpuInfoCheck
 
+    cpu_readiness:
+      step: describe_instance
+      checks:
+        BmCpuGovernorCheck:
+          test_id: "N/A"
+          labels: ["bare_metal", "ssh"]
+        BmCpuIdleStateCheck:
+          test_id: "N/A"
+          labels: ["bare_metal", "ssh"]
+        BmPageSizeCheck:
+          test_id: "N/A"
+          labels: ["bare_metal", "ssh"]
+
     container_runtime:
       step: describe_instance
       checks:
