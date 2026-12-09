@@ -387,6 +387,18 @@ CPU idle states, and Linux base page size. Findings appear in the normal CLI sum
 and local JUnit output without failing the run. The page-size check expects 4 KiB
 on x86-64 and recommends 64 KiB on Grace Blackwell GB200 and GB300.
 
+To confirm which CPU readiness checks a config wires without contacting a host, list its
+validation instances. Run this from the repository root for the standard bare-metal suite,
+or pass a provider config to check the wiring it inherits.
+
+```bash
+uv run isvctl docs tests -f isvctl/configs/suites/bare_metal.yaml
+```
+
+Look for `BmCpuGovernorCheck`, `BmCpuIdleStateCheck`, and `BmPageSizeCheck`. These
+checks only read host settings. A check skips if it cannot connect to the host or
+collect enough data to report a finding.
+
 The idle-state check verifies all states Linux exposes on every online logical CPU.
 To also check for missing states on a known platform, set `expected_idle_states`
 in the provider config. Use the exact names from
