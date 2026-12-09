@@ -115,16 +115,39 @@ def test_disabled_and_missing_idle_states(cpu_sysfs: Path) -> None:
     )
 
 
-def test_enabled_idle_states(cpu_sysfs: Path) -> None:
-    """Confirm enablement across every online CPU when all flags are readable."""
+@pytest.mark.parametrize(
+    "state_names",
+    [
+        pytest.param(("POLL", "C1E", "C6", "C10"), id="intel-idle"),
+        pytest.param(("C1", "C2"), id="amd-acpi-idle"),
+        pytest.param(("WFI",), id="arm-wfi"),
+        pytest.param(("C1", "C3"), id="arm-acpi-lpi"),
+    ],
+)
+def test_idle_state_flags_follow_linux_inventory(cpu_sysfs: Path, state_names: tuple[str, ...]) -> None:
+    """Read every exposed flag and report disabled states by their Linux names."""
     for cpu in (0, 2, 3):
-        _write_sysfs(cpu_sysfs, f"cpu{cpu}/cpuidle/state0/name", "C1")
-        _write_sysfs(cpu_sysfs, f"cpu{cpu}/cpuidle/state0/disable", "0")
+        for index, name in enumerate(state_names):
+            _write_sysfs(cpu_sysfs, f"cpu{cpu}/cpuidle/state{index}/name", name)
+            _write_sysfs(cpu_sysfs, f"cpu{cpu}/cpuidle/state{index}/disable", "0")
 
-    result = readiness.BmCpuIdleStateCheck(config={"local": True}).execute()
+    check = readiness.BmCpuIdleStateCheck(config={"local": True})
+    enabled = check.execute()
 
-    assert result["passed"]
-    assert "All 3 exposed CPU idle-state flags are enabled across 3 online CPUs" in result["output"]
+    assert enabled["passed"]
+    assert enabled["output"] == (
+        f"All {3 * len(state_names)} exposed CPU idle-state flags are enabled across 3 online CPUs."
+    )
+
+    for index in range(len(state_names)):
+        _write_sysfs(cpu_sysfs, f"cpu2/cpuidle/state{index}/disable", "1")
+
+    disabled = readiness.BmCpuIdleStateCheck(config={"local": True}).execute()
+
+    assert disabled["passed"]
+    for name in state_names:
+        assert f"WARNING: CPU idle state {name} is disabled on CPUs 2." in disabled["output"]
+    assert "are enabled across" not in disabled["output"]
 
 
 def test_incomplete_idle_states(cpu_sysfs: Path) -> None:

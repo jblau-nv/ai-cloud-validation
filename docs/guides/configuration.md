@@ -399,11 +399,15 @@ Look for `BmCpuGovernorCheck`, `BmCpuIdleStateCheck`, and `BmPageSizeCheck`. The
 checks only read host settings. A check skips if it cannot connect to the host or
 collect enough data to report a finding.
 
-The idle-state check reports disabled states among those Linux exposes on each online
-logical CPU. The shared suite has no required state names. The inventory depends on
-the host CPU, firmware settings, Linux idle driver, and kernel boot options. Use the
-same check on Hopper and Blackwell GPU servers and on Grace Blackwell systems, with
-an inventory specific to each host configuration.
+The idle-state check discovers states on each online logical CPU and reads their Linux
+`disable` flags. A flag of `0` means the state is enabled and a flag of `1` means it is
+disabled. Disabled states produce an advisory naming the affected CPUs. Missing or
+unreadable flags leave coverage incomplete. This measures whether Linux allows a state,
+while entry counts and residency require separate measurements.
+
+The same check reads Linux `cpuidle` on Intel, AMD, and Arm hosts, including Grace
+Blackwell. The shared suite has no required state names. The inventory depends on
+the host CPU, firmware settings, Linux idle driver, and kernel boot options.
 
 To inspect the inventory on a representative host, run:
 
@@ -416,7 +420,18 @@ awk 'FNR == 1 { print FILENAME, $0 }' /sys/devices/system/cpu/cpu*/cpuidle/state
 If a provider has a verified baseline, set `expected_idle_states` under
 `tests.validations.cpu_readiness.checks.BmCpuIdleStateCheck` in the provider config.
 Use the exact Linux names that should appear on every online logical CPU covered by
-that config. Omit the setting when the config spans hosts with different inventories.
+that config. The empty list below is the default. Leave it empty or omit the setting
+when the config spans hosts with different inventories.
+
+```yaml
+tests:
+  validations:
+    cpu_readiness:
+      checks:
+        BmCpuIdleStateCheck:
+          expected_idle_states: []
+```
+
 See the [Linux CPU idle documentation](https://docs.kernel.org/admin-guide/pm/cpuidle.html)
 and the [NVIDIA Grace tuning guide](https://docs.nvidia.com/dccpu/grace-perf-tuning-guide/power-thermals.html).
 
