@@ -162,8 +162,14 @@ class BmCpuIdleStateCheck(_BareMetalHostAdvisory):
     def check_host(self, ssh: SSHClient | LocalExecutor) -> None:
         """Warn about disabled states and configured states absent from readable inventories."""
         expected = self.config.get("expected_idle_states", [])
-        if not isinstance(expected, list) or not all(isinstance(name, str) and name.strip() for name in expected):
-            pytest.skip("expected_idle_states must be a list of non-empty state names")
+        if not isinstance(expected, list):
+            pytest.skip("expected_idle_states must be a list")
+
+        for name in expected:
+            if not isinstance(name, str):
+                pytest.skip("expected_idle_states entries must be strings")
+            if not name.strip():
+                pytest.skip("expected_idle_states entries must contain a non-blank state name")
 
         online, rows, malformed = _cpu_snapshot(_probe(ssh, _IDLE_STATES, self.timeout))
         incomplete = online - rows.keys()
@@ -192,8 +198,9 @@ class BmCpuIdleStateCheck(_BareMetalHostAdvisory):
                 else:
                     incomplete.add(cpu)
             if inventory_readable:
-                for name in set(expected) - names:
-                    missing.setdefault(name, set()).add(cpu)
+                for expected_name in expected:
+                    if expected_name not in names:
+                        missing.setdefault(expected_name, set()).add(cpu)
 
         if not flags_read and not missing:
             pytest.skip("CPU idle-state flags unavailable")
