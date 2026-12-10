@@ -111,7 +111,7 @@ def test_disabled_and_missing_idle_states(cpu_sysfs: Path) -> None:
 
     assert result["passed"]
     assert result["output"] == (
-        "WARNING: CPU idle state C6 is disabled on CPUs 2-3. WARNING: Expected CPU idle state C6 is missing on CPUs 0."
+        "WARNING: CPU idle state C6 is disabled on CPUs 2,3. WARNING: Expected CPU idle state C6 is missing on CPUs 0."
     )
 
 
@@ -160,7 +160,7 @@ def test_incomplete_idle_states(cpu_sysfs: Path) -> None:
 
     assert result["passed"]
     assert "state0 is disabled on CPUs 0" in result["output"]
-    assert "Incomplete CPU idle-state data on CPUs 0,2-3" in result["output"]
+    assert "Incomplete CPU idle-state data on CPUs 0,2,3" in result["output"]
     assert "Expected CPU idle state C1 is missing" not in result["output"]
 
 

@@ -9,7 +9,6 @@ import re
 from abc import abstractmethod
 from collections import Counter
 from contextlib import closing
-from itertools import groupby
 from typing import TYPE_CHECKING, ClassVar
 
 import pytest
@@ -74,8 +73,13 @@ def _cpu_snapshot(stdout: str) -> tuple[set[int], dict[int, list[str]], bool]:
 
     online: set[int] = set()
     for interval in header.split(","):
-        start, _, end = interval.partition("-")
-        online.update(range(int(start), int(end or start) + 1))
+        start, separator, end = interval.partition("-")
+        first_cpu = int(start)
+        if separator:
+            last_cpu = int(end)
+            online.update(range(first_cpu, last_cpu + 1))
+        else:
+            online.add(first_cpu)
     if not online:
         pytest.skip("Online CPU list unavailable")
 
@@ -96,13 +100,9 @@ def _cpu_snapshot(stdout: str) -> tuple[set[int], dict[int, list[str]], bool]:
     return online, rows, malformed
 
 
-def _cpu_ranges(cpus: set[int]) -> str:
-    """Format CPU IDs in Linux CPU-list notation."""
-    ranges = []
-    for _, group in groupby(enumerate(sorted(cpus)), lambda entry: entry[1] - entry[0]):
-        ids = [cpu for _, cpu in group]
-        ranges.append(f"{ids[0]}-{ids[-1]}" if len(ids) > 1 else str(ids[0]))
-    return ",".join(ranges)
+def _format_cpu_ids(cpus: set[int]) -> str:
+    """List individual CPU IDs in ascending order."""
+    return ",".join(str(cpu) for cpu in sorted(cpus))
 
 
 class _BareMetalHostAdvisory(BaseValidation):
@@ -148,7 +148,7 @@ class BmCpuGovernorCheck(_BareMetalHostAdvisory):
         if counts.keys() != {"performance"}:
             details.append("WARNING: Review the CPU power policy for dedicated benchmarking (performance recommended).")
         if missing := online - governors.keys():
-            details.append(f"CPU governor data unavailable on CPUs {_cpu_ranges(missing)}.")
+            details.append(f"CPU governor data unavailable on CPUs {_format_cpu_ids(missing)}.")
         if malformed:
             details.append("CPU governor probe returned malformed data.")
         self.set_passed(" ".join(details))
@@ -200,11 +200,11 @@ class BmCpuIdleStateCheck(_BareMetalHostAdvisory):
 
         details = []
         for name, cpus in sorted(disabled.items()):
-            details.append(f"WARNING: CPU idle state {name} is disabled on CPUs {_cpu_ranges(cpus)}.")
+            details.append(f"WARNING: CPU idle state {name} is disabled on CPUs {_format_cpu_ids(cpus)}.")
         for name, cpus in sorted(missing.items()):
-            details.append(f"WARNING: Expected CPU idle state {name} is missing on CPUs {_cpu_ranges(cpus)}.")
+            details.append(f"WARNING: Expected CPU idle state {name} is missing on CPUs {_format_cpu_ids(cpus)}.")
         if incomplete:
-            details.append(f"Incomplete CPU idle-state data on CPUs {_cpu_ranges(incomplete)}.")
+            details.append(f"Incomplete CPU idle-state data on CPUs {_format_cpu_ids(incomplete)}.")
         if malformed:
             details.append("CPU idle-state probe returned malformed data.")
         if not details:
