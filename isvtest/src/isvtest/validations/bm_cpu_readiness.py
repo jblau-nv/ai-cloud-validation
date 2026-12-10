@@ -207,11 +207,14 @@ class BmCpuIdleStateCheck(_BareMetalHostAdvisory):
 
         details = []
         for name, cpus in sorted(disabled.items()):
-            details.append(f"WARNING: CPU idle state {name} is disabled on CPUs {_format_cpu_ids(cpus)}.")
+            cpu_ids = _format_cpu_ids(cpus)
+            details.append(f"WARNING: CPU idle state {name} is disabled on CPUs {cpu_ids}.")
         for name, cpus in sorted(missing.items()):
-            details.append(f"WARNING: Expected CPU idle state {name} is missing on CPUs {_format_cpu_ids(cpus)}.")
+            cpu_ids = _format_cpu_ids(cpus)
+            details.append(f"WARNING: Expected CPU idle state {name} is missing on CPUs {cpu_ids}.")
         if incomplete:
-            details.append(f"Incomplete CPU idle-state data on CPUs {_format_cpu_ids(incomplete)}.")
+            incomplete_cpu_ids = _format_cpu_ids(incomplete)
+            details.append(f"Incomplete CPU idle-state data on CPUs {incomplete_cpu_ids}.")
         if malformed:
             details.append("CPU idle-state probe returned malformed data.")
         if not details:
