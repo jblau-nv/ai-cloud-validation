@@ -83,10 +83,16 @@ def _cpu_snapshot(stdout: str) -> tuple[set[int], dict[int, list[str]], bool]:
     malformed = False
     for line in body.splitlines():
         cpu, sep, value = line.partition("\t")
-        if not sep or not cpu.isascii() or not cpu.isdecimal():
+        if not sep:
             malformed = True
-        elif int(cpu) in online:
-            rows.setdefault(int(cpu), []).append(value)
+            continue
+        try:
+            cpu_id = int(cpu)
+        except ValueError:
+            malformed = True
+            continue
+        if cpu_id in online:
+            rows.setdefault(cpu_id, []).append(value)
     return online, rows, malformed
 
 
