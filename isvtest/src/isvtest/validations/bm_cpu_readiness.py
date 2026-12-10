@@ -144,9 +144,13 @@ class BmCpuGovernorCheck(_BareMetalHostAdvisory):
 
         counts = Counter(governors.values())
         observed = ", ".join(f"{name} on {count} CPU(s)" for name, count in sorted(counts.items()))
-        details = [f"Observed CPU governors: {observed}."]
         if counts.keys() != {"performance"}:
-            details.append("WARNING: Review the CPU power policy for dedicated benchmarking (performance recommended).")
+            details = [
+                f"WARNING: Review the CPU power policy for dedicated benchmarking (performance recommended). "
+                f"Current CPU governors are {observed}."
+            ]
+        else:
+            details = [f"Observed CPU governors: {observed}."]
         if missing := online - governors.keys():
             details.append(f"CPU governor data unavailable on CPUs {_format_cpu_ids(missing)}.")
         if malformed:

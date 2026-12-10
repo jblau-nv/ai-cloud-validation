@@ -92,8 +92,10 @@ def test_cpu_governors(cpu_sysfs: Path) -> None:
     result = readiness.BmCpuGovernorCheck(config={"local": True}).execute()
 
     assert result["passed"]
-    assert "performance on 1 CPU(s), schedutil on 1 CPU(s)" in result["output"]
-    assert "WARNING" in result["output"]
+    assert result["output"].startswith(
+        "WARNING: Review the CPU power policy for dedicated benchmarking (performance recommended). "
+        "Current CPU governors are performance on 1 CPU(s), schedutil on 1 CPU(s)."
+    )
     assert "unavailable on CPUs 3" in result["output"]
     assert "powersave" not in result["output"]
 
